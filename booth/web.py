@@ -8,8 +8,8 @@ from flask import Flask, Response, abort, jsonify, render_template, request, sen
 
 from .camera import Webcam
 from .controller import Booth
-from .distance_log import DistanceLog
-from .photos import SHOT_COUNT
+from .person import PersonMonitor
+from .photos import COLORS, FILTERS, LAYOUTS, SHOT_COUNT, layout, with_share_code
 
 
 PHOTO_ID = re.compile(r"[a-f0-9]{32}")
@@ -22,8 +22,9 @@ def create_app(
     *,
     web_controls: bool = False,
     public_url: str | None = None,
-    distance_log: DistanceLog | None = None,
     gallery: bool = False,
+    diagnostics: PersonMonitor | None = None,
+    test_source: str = "라즈베리파이 웹캠",
 ) -> Flask:
     app = Flask(__name__)
 
@@ -43,6 +44,19 @@ def create_app(
             return None
         return request.url_root.rstrip("/")
 
+    def make_qr(payload: str):
+        buffer = BytesIO()
+        qrcode.make(payload, box_size=8).save(buffer)
+        buffer.seek(0)
+        return send_file(buffer, mimetype="image/png")
+
+    def serve_photo(photo_id: str, *, download: bool = False):
+        path = photo_path(photo_id)
+        origin = share_origin()
+        stamped = with_share_code(path, origin + url_for("result", photo_id=photo_id)) if origin else None
+        return send_file(stamped if stamped is not None else path, mimetype="image/jpeg",
+                         as_attachment=download, download_name=f"four-frame-{photo_id}.jpg")
+
     @app.after_request
     def headers(response):
         if request.endpoint != "static":
@@ -53,8 +67,20 @@ def create_app(
 
     @app.get("/")
     def kiosk():
-        return render_template("kiosk.html", controls=web_controls, count=SHOT_COUNT,
-                               gallery_enabled=gallery, distance_enabled=distance_log is not None)
+        layouts = {frame: layout(frame) for frame in LAYOUTS}
+        return render_template(
+            "kiosk.html", count=SHOT_COUNT, has_share_origin=share_origin() is not None,
+            gallery_enabled=gallery, wake_on_person=booth.wake_on_person,
+            kiosk_config={"layouts": layouts, "filters": FILTERS, "colors": COLORS,
+                          "wakeOnPerson": booth.wake_on_person},
+        )
+
+    @app.get("/booth-qr.png")
+    def booth_qr():
+        origin = share_origin()
+        if origin is None:
+            abort(404)
+        return make_qr(origin + url_for("kiosk"))
 
     @app.get("/gallery")
     def gallery_page():
@@ -69,15 +95,6 @@ def create_app(
                     continue
         photos.sort(reverse=True)
         return render_template("gallery.html", photos=[name for _, name in photos[:24]])
-
-    @app.get("/distance")
-    def distance_page():
-        if distance_log is None:
-            abort(404)
-        samples = distance_log.recent()
-        distances = [value for _, value in samples if value is not None]
-        scale = max(100, max(distances, default=0))
-        return render_template("distance.html", samples=samples, scale=scale)
 
     @app.get("/api/status")
     def status():
@@ -96,14 +113,38 @@ def create_app(
             return Response(status=503)
         return Response(data, mimetype="image/jpeg")
 
+    @app.get("/api/session/<session>/shot/<int:index>.jpg")
+    def thumbnail(session: str, index: int):
+        data = booth.thumbnail(session, index)
+        if data is None:
+            abort(404)
+        return Response(data, mimetype="image/jpeg")
+
+    @app.get("/test")
+    def test_page():
+        if diagnostics is None:
+            abort(404)
+        return render_template("test.html", source=test_source)
+
+    @app.get("/api/test")
+    def test_status():
+        if diagnostics is None:
+            abort(404)
+        status = booth.status()
+        return jsonify(
+            sample=diagnostics.snapshot(request.args.get("after", type=float)),
+            phase=status["phase"],
+            person_present=status["person_present"],
+        )
+
     @app.post("/api/action/<name>")
     def action(name):
         if not web_controls:
             abort(404)
         if not request.is_json:
             abort(415)
-        actions = {"wake": booth.wake, "theme": booth.cycle_theme,
-                   "start": booth.start, "finish": booth.finish}
+        actions = {"left": lambda: booth.navigate(-1), "right": lambda: booth.navigate(1),
+                   "confirm": booth.confirm}
         if name not in actions:
             abort(404)
         accepted = actions[name]()
@@ -116,12 +157,11 @@ def create_app(
 
     @app.get("/photo/<photo_id>/image.jpg")
     def image(photo_id):
-        return send_file(photo_path(photo_id), mimetype="image/jpeg")
+        return serve_photo(photo_id)
 
     @app.get("/photo/<photo_id>/download")
     def download(photo_id):
-        return send_file(photo_path(photo_id), mimetype="image/jpeg", as_attachment=True,
-                         download_name=f"four-frame-{photo_id[:8]}.jpg")
+        return serve_photo(photo_id, download=True)
 
     @app.get("/photo/<photo_id>/qr.png")
     def qr(photo_id):
@@ -129,11 +169,6 @@ def create_app(
         origin = share_origin()
         if origin is None:
             abort(404)
-        payload = origin + url_for("result", photo_id=photo_id)
-        qr_image = qrcode.make(payload, box_size=6)
-        buffer = BytesIO()
-        qr_image.save(buffer)
-        buffer.seek(0)
-        return send_file(buffer, mimetype="image/png")
+        return make_qr(origin + url_for("result", photo_id=photo_id))
 
     return app

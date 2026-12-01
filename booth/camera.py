@@ -24,12 +24,15 @@ def select_camera(configured: int | str | None) -> int | str:
 class Webcam:
     """One reader owns the webcam. Preview and capture share its frames."""
 
-    def __init__(self, device: int | str | None, *, rotate_180: bool = False) -> None:
+    def __init__(
+        self, device: int | str | None, *, rotate_180: bool = False, full_rate_preview: bool = False,
+    ) -> None:
         import cv2
 
         self._cv = cv2
         self._device = device
         self._rotate = rotate_180
+        self._preview_interval = 0.0 if full_rate_preview else 0.16
         self._stop = Event()
         self._updated = Condition()
         self._frame: Image.Image | None = None
@@ -66,7 +69,7 @@ class Webcam:
                     preview = None
                     if timestamp >= next_preview:
                         preview = encode_preview(frame)
-                        next_preview = timestamp + 0.16
+                        next_preview = timestamp + self._preview_interval
                     with self._updated:
                         self._frame = frame
                         self._timestamp = timestamp
@@ -87,6 +90,12 @@ class Webcam:
     def preview(self) -> bytes | None:
         with self._updated:
             return self._preview if monotonic() - self._timestamp < 1.5 else None
+
+    def latest_frame(self) -> tuple[float, Image.Image] | None:
+        with self._updated:
+            if self._frame is None or monotonic() - self._timestamp >= 1.5:
+                return None
+            return self._timestamp, self._frame.copy()
 
     def take_photo(self) -> Image.Image:
         requested_at = monotonic()

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}카메라 테스트 · Four Frame{% endblock %}
+{% block content %}
+<main class="kiosk">
+  <div class="booth-heading">
+    <h1>카메라 테스트</h1>
+    <p id="summary">{{ source }} · YOLOv8n</p>
+  </div>
+  <div class="booth-layout">
+    <section aria-labelledby="test-preview-heading">
+      <h2 id="test-preview-heading" class="test-heading">실시간 카메라</h2>
+      <div class="viewfinder">
+        <img id="test-preview" alt="웹캠 실시간 미리보기" hidden>
+        <p id="test-wait" class="standby" role="status">영상을 기다리는 중이에요.</p>
+      </div>
+    </section>
+    <aside class="control-panel" aria-label="테스트 상태">
+      <h2 class="test-heading">최근 인식 결과</h2>
+      <div class="viewfinder test-sample" id="test-sample" hidden>
+        <img id="test-frame" alt="YOLO가 분석한 프레임">
+      </div>
+      <p id="test-empty" class="hint">첫 인식 결과를 기다리는 중이에요.</p>
+      <ul id="test-detections" class="test-detections"></ul>
+      <dl class="details">
+        <div><dt>부스 상태</dt><dd id="test-phase">—</dd></div>
+        <div><dt>사람 감지</dt><dd id="test-person">—</dd></div>
+        <div><dt>추론 시간</dt><dd id="test-latency">—</dd></div>
+      </dl>
+    </aside>
+  </div>
+</main>
+<script src="{{ url_for('static', filename='test.js') }}" defer></script>
+{% endblock %}

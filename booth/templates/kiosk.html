@@ -1,55 +1,173 @@
-{% extends "base.html" %}
-{% block content %}
-<main class="kiosk">
-  <div class="booth-heading">
-    <h1>포토부스</h1>
-    <p id="summary" role="status" aria-live="polite">부스 상태를 불러오는 중이에요.</p>
-  </div>
-  <div class="booth-layout">
-    <section class="viewfinder" aria-label="촬영 화면">
-      <img id="preview" alt="카메라 미리보기" hidden>
-      <div id="standby" class="standby">
-        <span class="finder-glyph" aria-hidden="true"></span>
-        <p id="standby-text">카메라를 준비하고 있어요</p>
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Four Frame</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='kiosk.css') }}">
+</head>
+<body{% if wake_on_person %} class="standby"{% endif %}>
+<div id="stage">
+  <header id="rail" class="hide">
+    <div class="wordmark">Four Frame</div>
+    <ol class="steps">
+      <li><i>1</i>프레임·색</li>
+      <li><i>2</i>촬영</li>
+      <li><i>3</i>사진 고르기</li>
+      <li><i>4</i>필터</li>
+      <li><i>5</i>완성</li>
+    </ol>
+    <div class="timer" id="timer">
+      <span>남은 시간</span>
+      <div class="timer-ring">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="28"/><circle class="bar" id="timer-bar" cx="32" cy="32" r="28"/></svg>
+        <b id="timer-num"></b>
       </div>
-      <span id="countdown" class="countdown" aria-hidden="true" hidden></span>
-      <img id="final-photo" class="final-photo" alt="완성된 4컷 사진" hidden>
+    </div>
+  </header>
+
+  <main>
+    <section class="screen{% if wake_on_person %} on{% endif %}" id="s-standby" aria-label="사람 감지 대기 화면"></section>
+    <section class="screen{% if not wake_on_person %} on{% endif %}" id="s-home">
+      <div class="home-main">
+        <h1 class="home-word">Four<br>Frame</h1>
+        <p class="home-welcome">Four Frame에 오신 것을 환영합니다</p>
+        <p class="home-copy">{{ count }}번 찍고, 가장 마음에 드는 네 컷을 남겨요.</p>
+        <div class="key key-xl">시작하기</div>
+        <p class="home-note">왼쪽과 오른쪽 버튼을 함께 눌러 시작하세요.</p>
+      </div>
+      <div class="home-strip" aria-hidden="true">
+        <div class="c" style="--tone:#cfc4ee"><i></i></div>
+        <div class="c" style="--tone:#e6dfcf"><i></i></div>
+        <div class="c" style="--tone:#bfcde6"><i></i></div>
+        <div class="c" style="--tone:#ead1d8"><i></i></div>
+        <div class="foot">
+          <span>Four Frame</span>
+          {% if has_share_origin %}<img src="{{ url_for('booth_qr') }}" alt="" width="64" height="64">{% endif %}
+        </div>
+      </div>
+      {% if gallery_enabled %}<a class="gallery-link" href="{{ url_for('gallery_page') }}">사진 모아보기</a>{% endif %}
     </section>
-    <aside class="control-panel" aria-label="촬영 안내">
-      <div class="counter-label"><span>촬영 진행</span><strong id="progress-label">0 / {{ count }}</strong></div>
-      <ol class="shot-list" id="shot-list" aria-label="4컷 진행 상태">
-      {% for frame in range(1, count + 1) %}
-        <li aria-label="{{ frame }}번째 컷">{{ "%02d" | format(frame) }}</li>
-      {% endfor %}
+
+    <section class="screen" id="s-frame">
+      <div class="head">
+        <h1 class="title">프레임을 골라주세요</h1>
+        <p class="lead">프레임에 맞춰 사진 비율이 정해져요.</p>
+      </div>
+      <div class="float-wrap">
+        <div class="float-card" data-input="2x2" style="--dur:4.4s;--delay:0s">
+          <div class="float-body"></div>
+          <i class="float-shadow" style="width:260px"></i>
+          <span class="float-name">2 × 2</span>
+          <span class="float-desc">바둑판 네 컷 · 세로 사진 3:4</span>
+        </div>
+        <div class="float-card" data-input="1x4" style="--dur:5.1s;--delay:-2.2s">
+          <div class="float-body"></div>
+          <i class="float-shadow" style="width:140px"></i>
+          <span class="float-name">1 × 4</span>
+          <span class="float-desc">긴 스트립 · 가로 사진 4:3</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="s-color">
+      <div class="head">
+        <h1 class="title">프레임 색을 골라주세요</h1>
+      </div>
+      <div class="color-wrap" id="color-cards"></div>
+    </section>
+
+    <section class="screen" id="s-shoot">
+      <div id="camera-view" class="camera-view">
+        <img id="video" alt="실시간 카메라 영상" hidden>
+        <div class="guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="nocam" id="nocam" hidden><p>카메라 영상을 기다리고 있어요</p></div>
+      <div class="hud-top">
+        <div class="shot-count">컷 <b id="shot-now">1</b><span>/ {{ count }}</span></div>
+        <div class="hud-tip" id="hud-tip">밝은 영역 안에 들어와 주세요</div>
+      </div>
+      <div class="intro off" id="intro">
+        <h2><b id="intro-num">5</b>초 뒤 촬영을 시작해요</h2>
+        <p>3초 간격으로 모두 {{ count }}장을 찍어요</p>
+        <div class="intro-bar"><i id="intro-bar"></i></div>
+      </div>
+      <div class="count" id="count"></div>
+      <div class="flash" id="flash"></div>
+      <ol class="film" id="film" aria-label="촬영한 사진">
+        {% for number in range(1, count + 1) %}<li><img alt="" hidden><span>{{ number }}</span></li>{% endfor %}
       </ol>
-      <dl class="details">
-        <div><dt>프레임</dt><dd id="theme">크림 컬러</dd></div>
-        <div><dt>촬영 거리</dt><dd id="distance">—</dd></div>
-      </dl>
-      <div id="result-actions" class="result-actions" hidden>
-        <img id="qr" alt="휴대폰으로 사진을 열 수 있는 QR 코드" width="124" height="124" hidden>
-        <p id="qr-label" hidden>QR을 찍어 휴대폰으로 받아가세요.</p>
-        <a id="download" class="button primary">사진 다운로드</a>
-        <a id="result-link" class="text-link">사진 페이지 열기</a>
+    </section>
+
+    <section class="screen" id="s-select">
+      <div class="head">
+        <div>
+          <h1 class="title">사용할 사진 4장을 골라주세요</h1>
+          <p class="lead">고른 순서대로 첫 칸부터 들어가고, 4장을 고르면 필터로 넘어가요.</p>
+        </div>
+        <div class="tally" id="tally"><b>0</b><span>/4</span></div>
       </div>
-      {% if controls %}
-      <div class="controls">
-        <button type="button" class="primary" data-action="wake" disabled>촬영 준비</button>
-        <button type="button" data-action="theme" disabled>프레임 바꾸기</button>
-        <button type="button" class="primary" data-action="start" disabled>촬영 시작</button>
-        <button type="button" data-action="finish" disabled>대기로 돌아가기</button>
+      <div class="shot-grid" id="shot-grid">
+        {% for index in range(count) %}
+        <div class="shot" data-input="shot-{{ index }}">
+          <img alt="{{ index + 1 }}번째 사진"><span class="badge"></span><span class="no">{{ index + 1 }}</span>
+        </div>
+        {% endfor %}
       </div>
-      {% else %}
-      <p id="gpio-hint" class="hint">버튼 1 프레임 선택 · 버튼 2 촬영 시작</p>
-      {% endif %}
-    </aside>
-  </div>
-  {% if gallery_enabled or distance_enabled %}
-  <nav class="extras" aria-label="저장된 기록">
-    {% if gallery_enabled %}<a href="{{ url_for('gallery_page') }}">사진 모아보기</a>{% endif %}
-    {% if distance_enabled %}<a href="{{ url_for('distance_page') }}">거리 기록</a>{% endif %}
-  </nav>
-  {% endif %}
-</main>
+    </section>
+
+    <section class="screen" id="s-edit">
+      <div class="edit-left"><div id="edit-frame"></div></div>
+      <div class="edit-right">
+        <h1 class="title" id="edit-title">필터를 골라주세요</h1>
+        <p class="lead">고른 필터가 네 장에 모두 적용돼요.</p>
+        <div class="filters" id="filters"></div>
+      </div>
+    </section>
+
+    <section class="screen" id="s-result">
+      <div class="result-left">
+        <div class="printer" id="printer">
+          <div class="printer-slot"></div>
+          <div class="paper-window">
+            <div class="paper" id="paper"><img id="final-img" alt="완성된 네 컷 사진"></div>
+          </div>
+        </div>
+      </div>
+      <div class="result-right">
+        <h1 class="title">완성됐어요</h1>
+        <p class="lead" id="share-hint">휴대폰 카메라로 QR을 비추면 사진을 받을 수 있어요.</p>
+        <div class="qr-big" id="qr-wrap"><img id="qr-big" alt="사진을 받는 QR 코드"></div>
+        <div class="result-timer" id="result-timer" role="timer" aria-labelledby="result-timer-label">
+          <p id="result-timer-label">곧 자동으로 닫혀요!</p>
+          <p class="result-seconds"><strong id="result-seconds"></strong>초</p>
+        </div>
+        <div class="print-status" id="print-status">
+          <p id="print-text">사진을 보여드리고 있어요</p>
+          <div class="print-bar"><i></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="s-error">
+      <div class="head">
+        <h1 class="title">촬영을 이어가지 못했어요</h1>
+        <p class="lead" id="error-text"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="gpio-controls" hidden aria-label="버튼 조작 안내">
+    <span>① 왼쪽</span><strong id="gpio-instruction">① + ② 확인</strong><span>② 오른쪽</span>
+  </footer>
+  <div id="toast" role="status"></div>
+</div>
+<script id="kiosk-config" type="application/json">{{ kiosk_config|tojson }}</script>
 <script src="{{ url_for('static', filename='booth.js') }}" defer></script>
-{% endblock %}
+</body>
+</html>
