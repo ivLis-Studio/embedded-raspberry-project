@@ -91,7 +91,11 @@ class Booth:
         """Accept a filtered distance sample. An unavailable sample cannot wake the booth."""
         with self._lock:
             self._status.distance_cm = None if cm is None else round(cm, 1)
-            if cm is not None:
+            if self._stop.is_set():
+                return
+            if cm is None:
+                self._present = False
+            else:
                 limit = self.near_cm + (15 if self._present else 0)
                 self._present = cm <= limit
             if self._status.phase == Phase.IDLE:
