@@ -3,8 +3,8 @@ Description=Four Frame photo booth
 
 [Service]
 Type=simple
-WorkingDirectory=%h/embedded-raspberry-project
-ExecStart=%h/embedded-raspberry-project/run.sh
+WorkingDirectory=%h/four-frame
+ExecStart=/usr/bin/bash %h/four-frame/run-on-pi.sh
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=8

@@ -1,0 +1,4 @@
+-r requirements.txt
+opencv-python-headless>=4.11,<5
+gpiozero>=2,<3
+adafruit-lgpio==0.2.2.0

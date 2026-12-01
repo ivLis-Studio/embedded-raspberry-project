@@ -1,4 +1,5 @@
 import logging
+import os
 from collections import deque
 from contextlib import ExitStack
 from statistics import median
@@ -11,6 +12,20 @@ from .controller import Booth
 TRIG, ECHO = 23, 24
 MODE_BUTTON, SHUTTER_BUTTON = 17, 27
 LED_PIN, BUZZER_PIN = 22, 18
+
+
+def _container_pin_factory(stack: ExitStack):
+    revision = os.environ.get("BOOTH_PI_REVISION")
+    if revision is None:
+        return None
+
+    from gpiozero.pins.lgpio import LGPIOFactory
+
+    class ContainerPiFactory(LGPIOFactory):
+        def _get_revision(self):
+            return int(revision, 16)
+
+    return stack.enter_context(ContainerPiFactory(chip=0))
 
 
 class Ultrasonic:
@@ -61,6 +76,8 @@ class GpioRig:
         self._stop = Event()
         self._worker: Thread | None = None
         with self._stack as stack:
+            if pin_factory is None:
+                pin_factory = _container_pin_factory(stack)
             self._led = stack.enter_context(LED(LED_PIN, pin_factory=pin_factory))
             self._buzzer = None
             if buzzer != "off":
