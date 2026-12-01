@@ -44,6 +44,12 @@
       {% endif %}
     </aside>
   </div>
+  {% if gallery_enabled or distance_enabled %}
+  <nav class="extras" aria-label="저장된 기록">
+    {% if gallery_enabled %}<a href="{{ url_for('gallery_page') }}">사진 모아보기</a>{% endif %}
+    {% if distance_enabled %}<a href="{{ url_for('distance_page') }}">거리 기록</a>{% endif %}
+  </nav>
+  {% endif %}
 </main>
 <script src="{{ url_for('static', filename='booth.js') }}" defer></script>
 {% endblock %}

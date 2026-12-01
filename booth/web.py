@@ -8,6 +8,7 @@ from flask import Flask, Response, abort, jsonify, render_template, request, sen
 
 from .camera import Webcam
 from .controller import Booth
+from .distance_log import DistanceLog
 from .photos import SHOT_COUNT
 
 
@@ -21,6 +22,8 @@ def create_app(
     *,
     web_controls: bool = False,
     public_url: str | None = None,
+    distance_log: DistanceLog | None = None,
+    gallery: bool = False,
 ) -> Flask:
     app = Flask(__name__)
 
@@ -50,7 +53,31 @@ def create_app(
 
     @app.get("/")
     def kiosk():
-        return render_template("kiosk.html", controls=web_controls, count=SHOT_COUNT)
+        return render_template("kiosk.html", controls=web_controls, count=SHOT_COUNT,
+                               gallery_enabled=gallery, distance_enabled=distance_log is not None)
+
+    @app.get("/gallery")
+    def gallery_page():
+        if not gallery:
+            abort(404)
+        photos = []
+        for path in photo_directory.glob("*.jpg"):
+            if PHOTO_ID.fullmatch(path.stem):
+                try:
+                    photos.append((path.stat().st_mtime, path.stem))
+                except FileNotFoundError:
+                    continue
+        photos.sort(reverse=True)
+        return render_template("gallery.html", photos=[name for _, name in photos[:24]])
+
+    @app.get("/distance")
+    def distance_page():
+        if distance_log is None:
+            abort(404)
+        samples = distance_log.recent()
+        distances = [value for _, value in samples if value is not None]
+        scale = max(100, max(distances, default=0))
+        return render_template("distance.html", samples=samples, scale=scale)
 
     @app.get("/api/status")
     def status():

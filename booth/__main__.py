@@ -9,6 +9,7 @@ from waitress import serve
 
 from .camera import Webcam
 from .controller import Booth, Timing
+from .distance_log import DistanceLog
 from .photos import PhotoStore
 from .web import create_app
 
@@ -22,6 +23,8 @@ def parse_args():
     parser.add_argument("--near-cm", default=95, type=float, help="Approach distance in centimetres")
     parser.add_argument("--result-seconds", type=float, default=45, help="Time to display result")
     parser.add_argument("--data-dir", type=Path, help="Local storage directory")
+    parser.add_argument("--log-distance", action="store_true", help="Record distances and show the chart")
+    parser.add_argument("--gallery", action="store_true", help="Show recent photos on the local network")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8080, type=int)
     parser.add_argument("--public-url", help="Origin reachable by the phone, for example http://pi:8080")
@@ -30,6 +33,8 @@ def parse_args():
         parser.error("Use a distance of 5–300 cm and a result time of 1–3600 seconds")
     if not 1 <= args.port <= 65535:
         parser.error("Port must be between 1 and 65535")
+    if args.no_gpio and args.log_distance:
+        parser.error("--log-distance requires GPIO")
     if args.public_url:
         url = urlsplit(args.public_url)
         if (url.scheme not in ("http", "https") or not url.hostname
@@ -62,10 +67,12 @@ def main() -> None:
                       timing=Timing(result=args.result_seconds),
                       feedback=rig.feedback if rig else None)
         stack.callback(booth.close)
+        distance_log = DistanceLog(data_dir / "distance.csv") if args.log_distance else None
         if rig:
-            rig.attach(booth)
+            rig.attach(booth, on_distance=distance_log.record if distance_log else None)
         app = create_app(booth, camera, store.directory,
-                         web_controls=args.no_gpio, public_url=args.public_url)
+                         web_controls=args.no_gpio, public_url=args.public_url,
+                         distance_log=distance_log, gallery=args.gallery)
         logging.info("Camera %s · GPIO %s", "auto" if device is None else device,
                      "off" if args.no_gpio else "on")
         signal.signal(signal.SIGTERM, lambda _signum, _frame: signal.raise_signal(signal.SIGINT))
