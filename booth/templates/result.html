@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}내 4컷 사진 · Four Frame{% endblock %}
+{% block content %}
+<main class="photo-page">
+  <h1>내 4컷 사진</h1>
+  <img src="{{ url_for('image', photo_id=photo_id) }}" alt="완성된 4컷 사진"
+       width="1126" height="968">
+  <a class="button primary" href="{{ url_for('download', photo_id=photo_id) }}">사진 다운로드</a>
+</main>
+{% endblock %}

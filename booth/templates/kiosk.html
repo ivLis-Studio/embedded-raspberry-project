@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="kiosk">
+  <div class="booth-heading">
+    <h1>포토부스</h1>
+    <p id="summary" role="status" aria-live="polite">부스 상태를 불러오는 중이에요.</p>
+  </div>
+  <div class="booth-layout">
+    <section class="viewfinder" aria-label="촬영 화면">
+      <img id="preview" alt="카메라 미리보기" hidden>
+      <div id="standby" class="standby">
+        <span class="finder-glyph" aria-hidden="true"></span>
+        <p id="standby-text">카메라를 준비하고 있어요</p>
+      </div>
+      <span id="countdown" class="countdown" aria-hidden="true" hidden></span>
+      <img id="final-photo" class="final-photo" alt="완성된 4컷 사진" hidden>
+    </section>
+    <aside class="control-panel" aria-label="촬영 안내">
+      <div class="counter-label"><span>촬영 진행</span><strong id="progress-label">0 / {{ count }}</strong></div>
+      <ol class="shot-list" id="shot-list" aria-label="4컷 진행 상태">
+      {% for frame in range(1, count + 1) %}
+        <li aria-label="{{ frame }}번째 컷">{{ "%02d" | format(frame) }}</li>
+      {% endfor %}
+      </ol>
+      <dl class="details">
+        <div><dt>프레임</dt><dd id="theme">크림 컬러</dd></div>
+        <div><dt>촬영 거리</dt><dd id="distance">—</dd></div>
+      </dl>
+      <div id="result-actions" class="result-actions" hidden>
+        <img id="qr" alt="휴대폰으로 사진을 열 수 있는 QR 코드" width="124" height="124" hidden>
+        <p id="qr-label" hidden>QR을 찍어 휴대폰으로 받아가세요.</p>
+        <a id="download" class="button primary">사진 다운로드</a>
+        <a id="result-link" class="text-link">사진 페이지 열기</a>
+      </div>
+      {% if controls %}
+      <div class="controls">
+        <button type="button" class="primary" data-action="wake" disabled>촬영 준비</button>
+        <button type="button" data-action="theme" disabled>프레임 바꾸기</button>
+        <button type="button" class="primary" data-action="start" disabled>촬영 시작</button>
+        <button type="button" data-action="finish" disabled>대기로 돌아가기</button>
+      </div>
+      {% else %}
+      <p id="gpio-hint" class="hint">버튼 1 프레임 선택 · 버튼 2 촬영 시작</p>
+      {% endif %}
+    </aside>
+  </div>
+</main>
+<script src="{{ url_for('static', filename='booth.js') }}" defer></script>
+{% endblock %}

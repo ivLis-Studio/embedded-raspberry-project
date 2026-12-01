@@ -90,9 +90,9 @@ class Booth:
     def observe(self, cm: float | None) -> None:
         """Accept a filtered distance sample. An unavailable sample cannot wake the booth."""
         with self._lock:
-            self._status.distance_cm = None if cm is None else round(cm, 1)
             if self._stop.is_set():
                 return
+            self._status.distance_cm = None if cm is None else round(cm, 1)
             if cm is None:
                 self._present = False
             else:
@@ -105,7 +105,7 @@ class Booth:
                     self._ready()
 
     def wake(self) -> bool:
-        """Manual entry for the hardware button and the demo controls."""
+        """Manual entry for the shutter button or browser controls."""
         with self._lock:
             if self._stop.is_set() or self._status.phase != Phase.IDLE:
                 return False

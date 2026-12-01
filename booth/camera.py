@@ -1,10 +1,11 @@
 import logging
 import sys
 from io import BytesIO
+from pathlib import Path
 from threading import Condition, Event, Thread
 from time import monotonic
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageOps
 
 
 def encode_preview(frame: Image.Image) -> bytes:
@@ -13,10 +14,17 @@ def encode_preview(frame: Image.Image) -> bytes:
     return output.getvalue()
 
 
+def select_camera(configured: int | str | None) -> int | str:
+    if configured is not None:
+        return configured
+    usb_cameras = sorted(Path("/dev/v4l/by-id").glob("*-video-index0"))
+    return str(usb_cameras[0]) if usb_cameras else 0
+
+
 class Webcam:
     """One reader owns the webcam. Preview and capture share its frames."""
 
-    def __init__(self, device: int | str, *, rotate_180: bool = False) -> None:
+    def __init__(self, device: int | str | None, *, rotate_180: bool = False) -> None:
         import cv2
 
         self._cv = cv2
@@ -36,9 +44,10 @@ class Webcam:
         while not self._stop.is_set():
             capture = None
             try:
-                capture = cv.VideoCapture(self._device, backend)
+                device = select_camera(self._device)
+                capture = cv.VideoCapture(device, backend)
                 if not capture.isOpened():
-                    raise OSError(f"Cannot open camera {self._device}")
+                    raise OSError(f"Cannot open camera {device}")
                 if backend == cv.CAP_V4L2:
                     capture.set(cv.CAP_PROP_FOURCC, cv.VideoWriter_fourcc(*"MJPG"))
                 capture.set(cv.CAP_PROP_FRAME_WIDTH, 640)
@@ -97,34 +106,3 @@ class Webcam:
         with self._updated:
             self._updated.notify_all()
         self._reader.join(timeout=2)
-
-
-class DemoCamera:
-    """Synthetic views are marked so they cannot be confused with camera photos."""
-
-    def __init__(self) -> None:
-        self._index = 0
-        self._preview = encode_preview(self._render(0))
-
-    @staticmethod
-    def _render(index: int) -> Image.Image:
-        colors = ("#d68b75", "#9bb188", "#909bc5", "#d3aa6e")
-        frame = Image.new("RGB", (640, 480), colors[index % len(colors)])
-        draw = ImageDraw.Draw(frame)
-        draw.rounded_rectangle((80, 62, 560, 414), radius=24, outline="#fff7e7", width=3)
-        draw.ellipse((247, 110, 393, 256), fill="#fff7e7")
-        draw.rounded_rectangle((194, 260, 446, 410), radius=56, fill="#4f3a57")
-        draw.text((320, 352), f"DEMO  /  {index % 4 + 1:02d}", anchor="mm",
-                  fill="#fff7e7", font=ImageFont.load_default(size=27))
-        return frame
-
-    def preview(self) -> bytes:
-        return self._preview
-
-    def take_photo(self) -> Image.Image:
-        frame = self._render(self._index)
-        self._index += 1
-        return frame
-
-    def close(self) -> None:
-        pass
